@@ -602,6 +602,16 @@ button:focus-visible, input:focus-visible {
 .profile-stats strong { font-size: 18px; }
 .profile-stats span { margin-top: 4px; color: var(--muted); font-size: 11px; }
 .profile-section h3 { margin: 4px 0 10px; font-size: 14px; }
+.account-friends-button {
+  min-height: 36px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--green);
+  color: #fff;
+  padding: 0 12px;
+  font-weight: 800;
+}
+.account-history { display: grid; }
 .game-result {
   display: grid;
   grid-template-columns: 38px 1fr auto;
@@ -624,6 +634,7 @@ button:focus-visible, input:focus-visible {
 }
 .result.win { background: #64863e; }
 .result.loss { background: #a64d45; }
+.result.draw { background: #77766d; }
 
 .settings-modal {
   position: relative;
@@ -722,40 +733,6 @@ button:focus-visible, input:focus-visible {
   font-weight: 800;
 }
 .friend-actions button:disabled { opacity: .5; cursor: not-allowed; }
-.account-list { display: flex; flex-wrap: wrap; gap: 7px; }
-.account-card {
-  min-width: 82px;
-  height: 38px;
-  border: 1px solid var(--border);
-  border-radius: 20px;
-  background: #393832;
-  color: #dddcd7;
-  padding: 0 12px;
-  font-size: 12px;
-  font-weight: 800;
-}
-.account-card.active { border-color: #93b55a; background: #45483a; color: #fff; }
-.create-account-form { display: flex; gap: 8px; margin-top: 9px; }
-.create-account-form input {
-  min-width: 0;
-  flex: 1;
-  height: 38px;
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  background: #24231f;
-  color: #fff;
-  padding: 0 10px;
-  outline: none;
-}
-.create-account-form button {
-  width: 76px;
-  border: 0;
-  border-radius: 5px;
-  background: var(--green);
-  color: #fff;
-  font-weight: 800;
-}
-
 .puzzle-modal {
   position: relative;
   width: min(520px, 100%);

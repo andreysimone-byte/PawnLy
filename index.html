@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Pawnly - Play Chess</title>
-  <link rel="stylesheet" href="style.css?v=cloud-multiplayer-5">
+  <link rel="stylesheet" href="style.css?v=private-account-1">
 </head>
 <body>
   <aside class="sidebar">
@@ -32,7 +32,7 @@
     </nav>
 
     <button class="nav-item profile" id="profile-button">
-      <span class="nav-icon avatar-mini">S</span><span>Sergio</span>
+      <span class="nav-icon avatar-mini">?</span><span>Sign in</span>
     </button>
   </aside>
 
@@ -46,9 +46,9 @@
         </div>
       </div>
       <div class="top-actions">
-        <button class="top-profile" id="top-profile-button" title="Sergio's profile" aria-label="Open Sergio's profile">
-          <span>S</span>
-          <strong>Sergio</strong>
+        <button class="top-profile" id="top-profile-button" title="Open your account" aria-label="Open your account">
+          <span>?</span>
+          <strong>Sign in</strong>
         </button>
         <button class="icon-button" id="sound-button" title="Toggle sound" aria-label="Toggle sound">♪</button>
         <button class="icon-button" id="settings-button" title="Settings" aria-label="Settings">⚙</button>
@@ -74,8 +74,8 @@
         <div class="player-row player-bottom">
           <div class="player-avatar human-avatar">A</div>
           <div class="player-info">
-            <strong id="bottom-name">Sergio</strong>
-            <small>1200 · 0/0 wins</small>
+            <strong id="bottom-name">Player</strong>
+            <small>Sign in to play</small>
           </div>
           <div class="captured-pieces" id="white-captured" aria-label="White captured pieces"></div>
           <div class="clock active" id="bottom-clock">10:00</div>
@@ -168,9 +168,9 @@
       <div class="profile-header">
         <div class="profile-avatar" id="profile-avatar">S</div>
         <div>
-          <span class="profile-status">● Online</span>
-          <h2 id="profile-name">Sergio</h2>
-          <p id="profile-username">@sergio · Member since 2026</p>
+          <span class="profile-status">● Private account</span>
+          <h2 id="profile-name">Sign in</h2>
+          <p id="profile-username">Private account</p>
         </div>
       </div>
       <div class="profile-stats">
@@ -181,8 +181,8 @@
         <div><strong id="profile-win-rate">0%</strong><span>Win rate</span></div>
       </div>
       <section class="cloud-account-section">
-        <h3>Play across devices</h3>
-        <p id="cloud-auth-status">Sign in or create an online account to play friends across devices.</p>
+        <h3>Private account</h3>
+        <p id="cloud-auth-status">Sign in or create an account. Your profile and game history are private to you.</p>
         <form id="cloud-auth-form" class="cloud-auth-form">
           <label>Email<input id="cloud-email" type="email" autocomplete="email" required></label>
           <label>Username<input id="cloud-username" maxlength="20" autocomplete="username" pattern="[A-Za-z0-9_]{3,20}"></label>
@@ -194,17 +194,16 @@
         </form>
         <button type="button" id="cloud-sign-out" class="cloud-sign-out hidden">Log out</button>
       </section>
-      <div class="account-section" id="local-account-section">
-        <h3>Choose account</h3>
-        <div id="account-list" class="account-list"></div>
-        <form id="create-account-form" class="create-account-form">
-          <input id="account-name" maxlength="20" placeholder="New player name" aria-label="New player name" required>
-          <button type="submit">Create</button>
-        </form>
-      </div>
+      <section class="account-section">
+        <h3>Friends</h3>
+        <p class="move-placeholder">Manage your friend requests and play with friends.</p>
+        <button type="button" id="open-account-friends" class="account-friends-button">Open friends</button>
+      </section>
       <div class="profile-section">
-        <h3>Recent games</h3>
-        <p class="move-placeholder">No rated games yet</p>
+        <h3>Account history</h3>
+        <div id="account-history" class="account-history">
+          <p class="move-placeholder">Sign in to see your private game history.</p>
+        </div>
       </div>
     </div>
   </div>
@@ -288,7 +287,6 @@
     </div>
 
   <div class="toast hidden" id="toast"></div>
-  <script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
-  <script type="module" src="script.js?v=cloud-multiplayer-5"></script>
+  <script type="module" src="script.js?v=private-account-1"></script>
 </body>
 </html>

@@ -28,49 +28,11 @@ let botTimer = null;
 let botDifficulty = "medium";
 let boardTheme = localStorage.getItem("pawnly-board-theme") || "classic";
 let pieceTheme = localStorage.getItem("pawnly-piece-theme") || "classic";
-const defaultAccounts = [{
-  id: "sergio",
-  name: "Sergio",
-  wins: 0,
-  losses: 0,
-  draws: 0,
-  rating: 1200
-}];
-let accounts = JSON.parse(localStorage.getItem("pawnly-accounts") || "null") || defaultAccounts;
-const andrey = {
-  id: "andrey",
-  name: "Andrey",
-  wins: 0,
-  losses: 0,
-  draws: 0,
-  rating: 1200
-};
-if (!localStorage.getItem("pawnly-starter-stats-reset-v2")) {
-  for (const account of accounts) {
-    if (["sergio", "andrey"].includes(account.name.toLowerCase())) {
-      account.wins = 0;
-      account.losses = 0;
-      account.draws = 0;
-      account.rating = 1200;
-    }
-  }
-  localStorage.setItem("pawnly-starter-stats-reset-v2", "true");
-}
-if (!accounts.some(account => account.id === "andrey" || account.name.toLowerCase() === "andrey")) {
-  accounts.push(andrey);
-}
-localStorage.setItem("pawnly-accounts", JSON.stringify(accounts));
-let activeAccountId = localStorage.getItem("pawnly-active-account") || "sergio";
-let peer = null;
-let peerConnection = null;
-let roomId = new URLSearchParams(location.hash.slice(1)).get("room");
+localStorage.removeItem("pawnly-accounts");
+localStorage.removeItem("pawnly-active-account");
+localStorage.removeItem("pawnly-friends");
 let onlineSide = "w";
 let onlineOpponentName = "Friend";
-let presencePeer = null;
-let incomingChallenge = null;
-let challengePeerConnection = null;
-let presenceChannel = null;
-let presenceTimer = null;
 let cloudUser = null;
 let cloudAccount = null;
 let cloudReady = false;
@@ -83,11 +45,6 @@ let currentCloudMatch = null;
 let incomingCloudMatch = null;
 let friendsRefreshTimer = null;
 const renderedChatIds = new Set();
-const presenceLastSeen = new Map();
-const friends = JSON.parse(localStorage.getItem("pawnly-friends") || "null") || [
-  { name: "Andrey", username: "andrey" },
-  { name: "Sergio", username: "sergio" }
-];
 let puzzleActive = false;
 let activePuzzle = null;
 let puzzleSolved = Number(localStorage.getItem("pawnly-puzzles-solved") || 0);
@@ -374,8 +331,6 @@ function makeMove(from, to, promotion = "q") {
     if (opponent === "online") {
       if (cloudUser && currentCloudMatch?.status === "playing") {
         syncCloudMatch().catch(error => reportCloudError("Could not save your move", error));
-      } else if (peerConnection?.open) {
-        peerConnection.send({ type: "position", fen: chess.fen() });
       }
     }
     if (!puzzleActive && !chess.isGameOver() && opponent === "bot" && chess.turn() === "b") {
@@ -533,22 +488,22 @@ function updateStatus() {
     const winner = chess.turn() === "w" ? "b" : "w";
     message = `Checkmate — ${winner === "w" ? "White" : "Black"} wins`;
     const playerColor = opponent === "online" ? onlineSide : "w";
-    recordGameResult(winner === playerColor ? "win" : "loss");
+    recordGameResult(winner === playerColor ? "win" : "loss", "checkmate");
   }
   else if (chess.isStalemate()) {
     gameConcluded = true;
     message = "Draw — stalemate";
-    recordGameResult("draw");
+    recordGameResult("draw", "stalemate");
   }
   else if (chess.isThreefoldRepetition()) {
     gameConcluded = true;
     message = "Draw — repetition";
-    recordGameResult("draw");
+    recordGameResult("draw", "repetition");
   }
   else if (chess.isInsufficientMaterial()) {
     gameConcluded = true;
     message = "Draw — insufficient material";
-    recordGameResult("draw");
+    recordGameResult("draw", "insufficient material");
   }
   else if (chess.isDraw()) {
     gameConcluded = true;
@@ -610,7 +565,7 @@ function startClock() {
       status.textContent = `Time — ${chess.turn() === "w" ? "Black" : "White"} wins`;
       const winner = chess.turn() === "w" ? "b" : "w";
       const playerColor = opponent === "online" ? onlineSide : "w";
-      recordGameResult(winner === playerColor ? "win" : "loss");
+      recordGameResult(winner === playerColor ? "win" : "loss", "timeout");
       if (cloudUser && currentCloudMatch?.status === "playing") {
         finishCloudMatch(winner, "timeout").catch(error =>
           reportCloudError("Could not save game result", error)
@@ -634,7 +589,7 @@ function updateClocks() {
 }
 
 function getActiveAccount() {
-  return cloudAccount || accounts.find(account => account.id === activeAccountId) || accounts[0];
+  return cloudAccount;
 }
 
 function getInitials(name) {
@@ -642,34 +597,40 @@ function getInitials(name) {
 }
 
 function renderAccounts() {
-  const localSection = document.getElementById("local-account-section");
   const authForm = document.getElementById("cloud-auth-form");
   const signOutButton = document.getElementById("cloud-sign-out");
   const authStatus = document.getElementById("cloud-auth-status");
-  localSection.classList.toggle("hidden", Boolean(cloudUser));
-  authForm.classList.toggle("hidden", Boolean(cloudUser));
+  authForm.classList.toggle("hidden", Boolean(cloudReady));
   signOutButton.classList.toggle("hidden", !cloudUser);
   authStatus.textContent = cloudUser
     ? cloudReady
-      ? `Signed in as @${cloudAccount.username}. This account works across devices.`
+      ? `Signed in as @${cloudAccount.username}. Your profile and history are private to this account.`
       : "Signed in, but online setup is incomplete. Run supabase-schema.sql in Supabase."
-    : "Sign in or create an online account to play friends across devices.";
-
-  const accountList = document.getElementById("account-list");
-  accountList.innerHTML = "";
-  accounts.forEach(account => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = `account-card${account.id === activeAccountId ? " active" : ""}`;
-    button.textContent = account.name;
-    button.addEventListener("click", () => selectAccount(account.id));
-    accountList.appendChild(button);
-  });
+    : "Sign in or create an account. Your profile and game history are private to you.";
 }
 
 function renderActiveAccount() {
   const account = getActiveAccount();
-  if (!account) return;
+  if (!account) {
+    document.querySelector("#top-profile-button span").textContent = "?";
+    document.querySelector("#top-profile-button strong").textContent = "Sign in";
+    document.querySelector("#profile-button .nav-icon").textContent = "?";
+    document.querySelector("#profile-button > span:last-child").textContent = "Sign in";
+    document.getElementById("profile-avatar").textContent = "?";
+    document.getElementById("profile-name").textContent = "Sign in";
+    document.getElementById("profile-username").textContent = "Private account";
+    document.getElementById("bottom-name").textContent = "Player";
+    document.querySelector(".player-bottom .player-info small").textContent = "Sign in to play";
+    document.getElementById("top-name").textContent = "Chess Bot";
+    document.getElementById("top-rating").textContent = "1200";
+    document.getElementById("mode-title").textContent = "Quick Play";
+    document.getElementById("mode-subtitle").textContent = "Sign in to start a game";
+    for (const id of ["profile-rating", "profile-wins", "profile-losses", "profile-draws", "profile-win-rate"]) {
+      document.getElementById(id).textContent = "—";
+    }
+    renderAccounts();
+    return;
+  }
   const initials = getInitials(account.name);
   const totalGames = account.wins + account.losses + account.draws;
   const winRate = totalGames ? Math.round((account.wins / totalGames) * 100) : 0;
@@ -692,71 +653,48 @@ function renderActiveAccount() {
   renderAccounts();
 }
 
-function selectAccount(id) {
-  if (cloudUser) {
-    showToast("Log out before switching to a local demo account");
+function renderAccountHistory(games) {
+  const history = document.getElementById("account-history");
+  history.innerHTML = "";
+  if (!games.length) {
+    history.innerHTML = '<p class="move-placeholder">No games recorded yet.</p>';
     return;
   }
-  activeAccountId = id;
-  localStorage.setItem("pawnly-active-account", id);
-  renderActiveAccount();
-  setupPresence();
-  showToast(`${getActiveAccount().name} selected`);
+  for (const game of games) {
+    const row = document.createElement("div");
+    row.className = "game-result";
+    const marker = document.createElement("span");
+    marker.className = `result ${game.result}`;
+    marker.textContent = game.result === "win" ? "W" : game.result === "loss" ? "L" : "D";
+    const details = document.createElement("div");
+    const opponent = document.createElement("strong");
+    opponent.textContent = `vs ${game.opponent_name}`;
+    const summary = document.createElement("small");
+    const playedAt = new Date(game.played_at);
+    const date = Number.isNaN(playedAt.getTime()) ? "Date unavailable" : playedAt.toLocaleString();
+    const control = game.time_control === 0 ? "Unlimited" : `${Math.floor(game.time_control / 60)} min`;
+    summary.textContent = `${date} · ${control}${game.end_reason ? ` · ${game.end_reason}` : ""}`;
+    details.append(opponent, summary);
+    row.append(marker, details);
+    history.appendChild(row);
+  }
 }
 
-function accountPresenceId(name) {
-  const username = name.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-  return `pawnly-user-${username || "player"}`;
+async function loadAccountHistory() {
+  if (!cloudUser || !cloudReady) return;
+  const userId = cloudUser.id;
+  const { data: games, error } = await supabase
+    .from("account_history")
+    .select("id, opponent_name, result, time_control, end_reason, played_at")
+    .eq("user_id", userId)
+    .order("played_at", { ascending: false })
+    .limit(25);
+  if (error) throw error;
+  if (cloudUser?.id === userId) renderAccountHistory(games || []);
 }
 
 function setupPresence() {
-  if (cloudUser) {
-    setupCloudPresence();
-    return;
-  }
-  const account = getActiveAccount();
-  if ("BroadcastChannel" in window) {
-    presenceChannel?.close();
-    presenceChannel = new BroadcastChannel("pawnly-presence");
-    presenceChannel.onmessage = event => {
-      const data = event.data;
-      if (data?.type === "presence-query") {
-        presenceChannel.postMessage({ type: "heartbeat", name: account.name });
-      }
-      if (data?.type === "heartbeat" && data.name) {
-        presenceLastSeen.set(data.name.toLowerCase(), Date.now());
-      }
-      if (data?.type === "challenge" && data.toName?.toLowerCase() === account.name.toLowerCase()) {
-        handlePresenceData(null, data);
-      }
-      if (data?.type === "challenge-declined" || data?.type === "challenge-accepted") {
-        handlePresenceData(null, data);
-      }
-    };
-    presenceChannel.postMessage({ type: "heartbeat", name: account.name });
-    localStorage.setItem(`pawnly-presence-${account.name.toLowerCase()}`, String(Date.now()));
-    clearInterval(presenceTimer);
-    presenceTimer = window.setInterval(() => {
-      presenceChannel?.postMessage({ type: "heartbeat", name: account.name });
-      localStorage.setItem(`pawnly-presence-${account.name.toLowerCase()}`, String(Date.now()));
-      for (const [name, seen] of presenceLastSeen) {
-        if (Date.now() - seen > 5000) presenceLastSeen.delete(name);
-      }
-    }, 2000);
-  }
-  presencePeer?.destroy();
-  if (!window.Peer) return;
-  presencePeer = new Peer(accountPresenceId(account.name));
-  presencePeer.on("connection", connection => {
-    connection.on("open", () => connection.send({
-      type: "presence",
-      name: account.name
-    }));
-    connection.on("data", data => handlePresenceData(connection, data));
-  });
-  presencePeer.on("error", error => {
-    if (error.type !== "unavailable-id") console.warn(error);
-  });
+  if (cloudUser && cloudReady) setupCloudPresence();
 }
 
 function reportCloudError(action, error) {
@@ -779,8 +717,8 @@ async function loadCloudAccount(user) {
   cloudReady = false;
   cloudAccount = {
     id: user.id,
-    username: user.user_metadata?.username || user.email || "player",
-    name: user.user_metadata?.display_name || user.user_metadata?.username || user.email || "Player",
+    username: user.user_metadata?.username || "player",
+    name: user.user_metadata?.display_name || user.user_metadata?.username || "Player",
     wins: 0,
     losses: 0,
     draws: 0,
@@ -807,10 +745,12 @@ async function loadCloudAccount(user) {
       rating: profile.rating
     };
     cloudReady = true;
-    activeAccountId = profile.id;
     renderActiveAccount();
+    document.getElementById("cloud-password").value = "";
+    document.getElementById("profile-modal").classList.add("hidden");
     setupCloudPresence();
     subscribeToIncomingMatches();
+    loadAccountHistory().catch(error => reportCloudError("Could not load account history", error));
     resumeCloudMatch().catch(error => reportCloudError("Could not resume online game", error));
   } finally {
     if (cloudLoadingUserId === user.id) cloudLoadingUserId = null;
@@ -818,6 +758,8 @@ async function loadCloudAccount(user) {
 }
 
 function stopCloudSession() {
+  clearInterval(clockTimer);
+  clearTimeout(botTimer);
   clearInterval(cloudPresenceTimer);
   clearInterval(friendsRefreshTimer);
   cloudPresenceTimer = null;
@@ -829,11 +771,24 @@ function stopCloudSession() {
   currentSubscribedMatchId = null;
   currentCloudMatch = null;
   incomingCloudMatch = null;
+  gameStarted = false;
+  gameConcluded = false;
+  opponent = "bot";
+  onlineSide = "w";
+  onlineOpponentName = "Friend";
+  chess.reset();
+  renderBoard();
+  document.getElementById("cloud-password").value = "";
+  document.getElementById("friends-modal").classList.add("hidden");
+  document.getElementById("challenge-modal").classList.add("hidden");
+  document.getElementById("new-game-modal").classList.add("hidden");
   cloudUser = null;
   cloudAccount = null;
   cloudReady = false;
   cloudLoadingUserId = null;
   renderActiveAccount();
+  renderAccountHistory([]);
+  document.getElementById("profile-modal").classList.remove("hidden");
 }
 
 function setupCloudPresence() {
@@ -887,15 +842,15 @@ function subscribeToIncomingMatches() {
 
 async function showIncomingCloudChallenge(match) {
   if (!cloudUser || match.status !== "pending") return;
-  const { data: challenger, error } = await supabase
-    .from("profiles")
-    .select("id, username, display_name")
-    .eq("id", match.white_id)
-    .maybeSingle();
+  const { data: challengerProfiles, error } = await supabase.rpc("get_pawnly_match_player_profile", {
+    target_user_id: match.white_id,
+    match_id: match.id
+  });
   if (error) {
     reportCloudError("Could not load challenger", error);
     return;
   }
+  const challenger = challengerProfiles?.[0];
   incomingCloudMatch = { ...match, challenger };
   document.getElementById("challenge-title").textContent =
     `${challenger?.display_name || challenger?.username || "A friend"} challenged you`;
@@ -919,12 +874,12 @@ async function resumeCloudMatch() {
 
   const match = matches[0];
   const opponentId = match.white_id === userId ? match.black_id : match.white_id;
-  const { data: player, error: playerError } = await supabase
-    .from("profiles")
-    .select("username, display_name")
-    .eq("id", opponentId)
-    .maybeSingle();
+  const { data: players, error: playerError } = await supabase.rpc("get_pawnly_match_player_profile", {
+    target_user_id: opponentId,
+    match_id: match.id
+  });
   if (playerError) throw playerError;
+  const player = players?.[0];
   startCloudOnlineMatch(
     match,
     match.white_id === userId ? "w" : "b",
@@ -933,6 +888,7 @@ async function resumeCloudMatch() {
 }
 
 async function initializeCloudAuth() {
+  document.getElementById("profile-modal").classList.remove("hidden");
   supabase.auth.onAuthStateChange((_event, session) => {
     window.setTimeout(() => {
       if (session?.user) {
@@ -951,9 +907,9 @@ async function signInToCloud(event) {
   event.preventDefault();
   const email = document.getElementById("cloud-email").value.trim();
   const password = document.getElementById("cloud-password").value;
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) reportCloudError("Could not log in", error);
-  else document.getElementById("profile-modal").classList.add("hidden");
+  else if (data.user) await loadCloudAccount(data.user);
 }
 
 async function signUpToCloud() {
@@ -978,33 +934,13 @@ async function signUpToCloud() {
     reportCloudError("Could not create account", error);
   } else if (!data.session) {
     showToast("Check your email to confirm the new account");
-  } else {
-    document.getElementById("profile-modal").classList.add("hidden");
-  }
+  } else if (data.user) await loadCloudAccount(data.user);
 }
 
 async function signOutFromCloud() {
   const { error } = await supabase.auth.signOut();
   if (error) reportCloudError("Could not log out", error);
-  else document.getElementById("profile-modal").classList.add("hidden");
-}
-
-function handlePresenceData(connection, data) {
-  if (data?.type === "challenge") {
-    incomingChallenge = data;
-    document.getElementById("challenge-title").textContent =
-      `${data.fromName || "A friend"} challenged you`;
-    document.getElementById("challenge-details").textContent =
-      `Time control: ${data.time === 0 ? "Unlimited" : `${Math.floor(data.time / 60)} min`}`;
-    document.getElementById("challenge-modal").classList.remove("hidden");
-    challengePeerConnection = connection;
-  }
-  if (data?.type === "challenge-declined") {
-    showToast(`${data.fromName || "Friend"} declined the challenge`);
-  }
-  if (data?.type === "challenge-accepted") {
-    showToast("Challenge accepted — starting match");
-  }
+  else stopCloudSession();
 }
 
 function openFriends() {
@@ -1021,27 +957,8 @@ function openFriends() {
 }
 
 async function renderFriends() {
-  if (cloudUser) {
-    await renderCloudFriends();
-    return;
-  }
-  const list = document.getElementById("friends-list");
-  list.innerHTML = "";
-  const activeName = getActiveAccount().name;
-  friends
-    .filter(friend => friend.name !== activeName)
-    .forEach(friend => {
-      const card = document.createElement("div");
-      card.className = "friend-card";
-      card.innerHTML =
-        `<div class="friend-avatar">${getInitials(friend.name)}</div>` +
-        `<div><strong>${friend.name}</strong><small class="friend-status" data-friend="${friend.username}"><span class="presence-dot"></span>Checking...</small></div>` +
-        `<div class="friend-actions"><button type="button" class="invite-button" disabled>Invite</button></div>`;
-      const status = card.querySelector(".friend-status");
-      const invite = card.querySelector(".invite-button");
-      checkFriendPresence(friend, status, invite);
-      list.appendChild(card);
-    });
+  if (!requireCloudAccount()) return;
+  await renderCloudFriends();
 }
 
 async function renderCloudFriends() {
@@ -1054,19 +971,10 @@ async function renderCloudFriends() {
 
   const requests = connections.filter(row => row.status === "pending" && row.recipient_id === userId);
   const accepted = connections.filter(row => row.status === "accepted");
-  const profileIds = [...new Set([
-    ...requests.map(row => row.sender_id),
-    ...accepted.map(row => row.sender_id === userId ? row.recipient_id : row.sender_id)
-  ])];
   const profilesById = new Map();
-  if (profileIds.length) {
-    const { data: profiles, error: profileError } = await supabase
-      .from("profiles")
-      .select("id, username, display_name, last_seen_at")
-      .in("id", profileIds);
-    if (profileError) throw profileError;
-    for (const profile of profiles) profilesById.set(profile.id, profile);
-  }
+  const { data: profiles, error: profileError } = await supabase.rpc("get_pawnly_related_profiles");
+  if (profileError) throw profileError;
+  for (const profile of profiles || []) profilesById.set(profile.id, profile);
 
   const requestsList = document.getElementById("friend-requests");
   requestsList.innerHTML = "";
@@ -1164,12 +1072,11 @@ async function searchCloudFriend(query) {
   }
   const results = document.getElementById("friend-search-results");
   results.innerHTML = "";
-  const { data: profile, error } = await supabase
-    .from("profiles")
-    .select("id, username, display_name")
-    .eq("username", username)
-    .maybeSingle();
+  const { data: profiles, error } = await supabase.rpc("search_pawnly_profiles", {
+    search_username: username
+  });
   if (error) throw error;
+  const profile = profiles?.[0];
   if (!profile || profile.id === cloudUser.id) {
     results.innerHTML = '<p class="move-placeholder">No other player found with that username.</p>';
     return;
@@ -1208,90 +1115,9 @@ async function searchCloudFriend(query) {
   results.appendChild(card);
 }
 
-function checkFriendPresence(friend, statusElement, inviteButton) {
-  presenceChannel?.postMessage({ type: "presence-query" });
-  const markOnline = () => {
-    if (statusElement.innerHTML.includes("Online")) return;
-    statusElement.innerHTML = '<span class="presence-dot online"></span>Online';
-    inviteButton.disabled = false;
-    inviteButton.onclick = () => sendChallenge(friend);
-  };
-
-  const refreshPresence = () => {
-    presenceChannel?.postMessage({ type: "presence-query" });
-    const broadcastSeen = presenceLastSeen.get(friend.name.toLowerCase());
-    const storedSeen = Number(localStorage.getItem(`pawnly-presence-${friend.name.toLowerCase()}`) || 0);
-    const lastSeen = Math.max(
-      broadcastSeen || 0,
-      storedSeen || 0
-    );
-    if (lastSeen && Date.now() - lastSeen < 15000) markOnline();
-    else {
-      statusElement.innerHTML = '<span class="presence-dot"></span>Offline';
-      inviteButton.disabled = true;
-    }
-  };
-
-  refreshPresence();
-  const presenceTimer = window.setInterval(refreshPresence, 2000);
-  statusElement.dataset.presenceTimer = String(presenceTimer);
-  if (!window.Peer) return;
-  const checker = new Peer();
-  checker.on("open", () => {
-    const connection = checker.connect(accountPresenceId(friend.name));
-    let opened = false;
-    connection.on("open", () => {
-      opened = true;
-      statusElement.innerHTML = '<span class="presence-dot online"></span>Online';
-      inviteButton.disabled = false;
-      inviteButton.addEventListener("click", () => sendChallenge(friend));
-      connection.send({ type: "presence-check", name: getActiveAccount().name });
-      window.setTimeout(() => checker.destroy(), 300);
-    });
-    connection.on("error", () => {
-      if (!opened) {
-        statusElement.innerHTML = '<span class="presence-dot"></span>Offline';
-        inviteButton.disabled = true;
-      }
-    });
-    window.setTimeout(() => {
-      if (!opened) {
-        statusElement.innerHTML = '<span class="presence-dot"></span>Offline';
-        inviteButton.disabled = true;
-        checker.destroy();
-      }
-    }, 1800);
-  });
-}
-
 function sendChallenge(friend) {
-  if (cloudUser) {
-    createCloudChallenge(friend).catch(error => reportCloudError("Could not send challenge", error));
-    return;
-  }
-  if (!window.Peer) return;
-  const roomIdValue = Math.random().toString(36).slice(2, 8).toUpperCase();
-  const sender = getActiveAccount();
-  const challenge = {
-    type: "challenge",
-    roomId: roomIdValue,
-    time: timeControl,
-    fromName: sender.name,
-    toName: friend.name
-  };
-  presenceChannel?.postMessage(challenge);
-
-  const senderPeer = new Peer();
-  senderPeer.on("open", () => {
-    const connection = senderPeer.connect(accountPresenceId(friend.name));
-    challengePeerConnection = connection;
-    connection.on("open", () => {
-      connection.send(challenge);
-      showToast(`Challenge sent to ${friend.name}`);
-      startChallengeHost(roomIdValue, timeControl, friend.name);
-    });
-    connection.on("data", data => handlePresenceData(connection, data));
-  });
+  if (!requireCloudAccount()) return;
+  createCloudChallenge(friend).catch(error => reportCloudError("Could not send challenge", error));
 }
 
 async function createCloudChallenge(friend) {
@@ -1360,12 +1186,14 @@ function subscribeToMatch(matchId) {
       if (match.status === "finished" && !gameConcluded) {
         applyCloudMatchPosition(match);
         if (!resultRecorded) {
+          currentCloudMatch = match;
           recordGameResult(
             match.result === "draw"
               ? "draw"
               : match.winner_id === cloudUser.id
                 ? "win"
-                : "loss"
+                : "loss",
+            match.end_reason || "finished"
           );
         }
         gameConcluded = true;
@@ -1505,60 +1333,8 @@ async function finishCloudMatch(winnerColor, reason) {
   currentCloudMatch = { ...currentCloudMatch, ...update };
 }
 
-function startChallengeHost(room, seconds, opponentName = "Friend") {
-  opponent = "online";
-  onlineSide = "w";
-  onlineOpponentName = opponentName;
-  flipped = false;
-  timeControl = seconds;
-  chess.reset();
-  gameConcluded = false;
-  resultRecorded = false;
-  clocks = { w: seconds, b: seconds };
-  roomId = room;
-  gameStarted = true;
-  document.getElementById("friends-modal").classList.add("hidden");
-  document.getElementById("mode-title").textContent = "Online Match";
-  document.getElementById("mode-subtitle").textContent =
-    `${seconds === 0 ? "Unlimited" : `${Math.floor(seconds / 60)} min`} · Friend`;
-  updatePlayerRows();
-  peer?.destroy();
-  peer = new Peer(`pawnly-${room}`);
-  peer.on("connection", connection => {
-    peerConnection = connection;
-    connection.on("open", () => connection.send({ type: "position", fen: chess.fen() }));
-    connection.on("data", data => applyOnlinePosition(data));
-  });
-  startClock();
-  renderBoard();
-  showToast("Waiting for your friend...");
-}
-
-function startAcceptedChallenge(data, guest = true) {
-  opponent = "online";
-  onlineSide = guest ? "b" : "w";
-  onlineOpponentName = data.fromName || "Friend";
-  flipped = onlineSide === "b";
-  timeControl = data.time ?? 600;
-  chess.reset();
-  gameConcluded = false;
-  resultRecorded = false;
-  clocks = { w: timeControl, b: timeControl };
-  roomId = data.roomId;
-  gameStarted = true;
-  document.getElementById("challenge-modal").classList.add("hidden");
-  document.getElementById("friends-modal").classList.add("hidden");
-  document.getElementById("mode-title").textContent = "Online Match";
-  document.getElementById("mode-subtitle").textContent =
-    `${timeControl === 0 ? "Unlimited" : `${Math.floor(timeControl / 60)} min`} · Friend`;
-  updatePlayerRows();
-  if (guest) setupOnlineGuest();
-  startClock();
-  renderBoard();
-}
-
-function recordGameResult(result) {
-  if (resultRecorded || opponent === "bot") return;
+function recordGameResult(result, endReason = "finished") {
+  if (resultRecorded || !cloudUser || !cloudAccount) return;
   resultRecorded = true;
   const account = getActiveAccount();
   if (!account) return;
@@ -1574,25 +1350,38 @@ function recordGameResult(result) {
     account.rating += 2;
   }
 
-  localStorage.setItem("pawnly-accounts", JSON.stringify(accounts));
-  if (cloudUser && cloudAccount) {
-    const cloudStats = {
-      wins: cloudAccount.wins,
-      losses: cloudAccount.losses,
-      draws: cloudAccount.draws,
-      rating: cloudAccount.rating
-    };
-    supabase.from("profiles").update(cloudStats).eq("id", cloudUser.id)
-      .then(({ error }) => {
-        if (error) reportCloudError("Could not save online stats", error);
-      })
-      .catch(error => reportCloudError("Could not save online stats", error));
-  }
+  const historyEntry = {
+    user_id: cloudUser.id,
+    match_id: currentCloudMatch?.id || null,
+    opponent_name: opponent === "bot" ? "Chess Bot" : opponent === "online" ? onlineOpponentName : "Local Friend",
+    result,
+    time_control: timeControl,
+    end_reason: currentCloudMatch?.end_reason || endReason
+  };
+  supabase.from("account_history").insert(historyEntry)
+    .then(({ error }) => {
+      if (error) reportCloudError("Could not save account history", error);
+      else loadAccountHistory().catch(historyError => reportCloudError("Could not refresh account history", historyError));
+    })
+    .catch(error => reportCloudError("Could not save account history", error));
+
+  const cloudStats = {
+    wins: cloudAccount.wins,
+    losses: cloudAccount.losses,
+    draws: cloudAccount.draws,
+    rating: cloudAccount.rating
+  };
+  supabase.from("profiles").update(cloudStats).eq("id", cloudUser.id)
+    .then(({ error }) => {
+      if (error) reportCloudError("Could not save online stats", error);
+    })
+    .catch(error => reportCloudError("Could not save online stats", error));
   renderActiveAccount();
 }
 
 function resetGame() {
   clearTimeout(botTimer);
+  currentCloudMatch = null;
   chess.reset();
   selectedSquare = null;
   pendingPromotion = null;
@@ -1610,58 +1399,9 @@ function resetGame() {
   document.getElementById("top-rating").textContent = opponent === "bot"
     ? `${botRatings[botDifficulty]} · ${botDifficulty}`
     : "Casual";
-  if (opponent === "online") setupOnlineHost();
-  else updatePlayerRows();
+  updatePlayerRows();
   startClock();
   renderBoard();
-}
-
-function setupOnlineHost() {
-  if (!window.Peer) {
-    showToast("Online multiplayer could not load");
-    return;
-  }
-  peer?.destroy();
-  roomId = Math.random().toString(36).slice(2, 8).toUpperCase();
-  onlineSide = "w";
-  flipped = false;
-  updatePlayerRows();
-  const shareUrl = `${location.origin}${location.pathname}#room=${roomId}`;
-  history.replaceState(null, "", `#room=${roomId}`);
-  peer = new Peer(`pawnly-${roomId}`);
-
-  peer.on("open", () => {
-    navigator.clipboard?.writeText(shareUrl);
-    showToast("Invite link copied");
-  });
-  peer.on("connection", connection => {
-    peerConnection = connection;
-    connection.on("open", () => {
-      connection.send({ type: "position", fen: chess.fen() });
-      showToast("Sergio's friend connected");
-    });
-    connection.on("data", data => applyOnlinePosition(data));
-  });
-  peer.on("error", error => showToast(error.type === "unavailable-id" ? "Room already in use" : "Could not create room"));
-}
-
-function setupOnlineGuest() {
-  if (!window.Peer || !roomId) return;
-  if (!peer) peer = new Peer();
-  onlineSide = "b";
-  opponent = "online";
-  flipped = true;
-  updatePlayerRows();
-  document.getElementById("mode-title").textContent = "Online Match";
-  document.getElementById("mode-subtitle").textContent = "Friend · Black";
-  document.getElementById("top-name").textContent = onlineOpponentName;
-  document.getElementById("top-rating").textContent = "White · Online";
-  peer.on("open", () => {
-    peerConnection = peer.connect(`pawnly-${roomId}`);
-    peerConnection.on("open", () => showToast("Connected to friend"));
-    peerConnection.on("data", data => applyOnlinePosition(data));
-  });
-  peer.on("error", () => showToast("Could not join room"));
 }
 
 function applyVisualSettings(save = false) {
@@ -1685,18 +1425,6 @@ function applyVisualSettings(save = false) {
   if (save) {
     localStorage.setItem("pawnly-board-theme", boardTheme);
     localStorage.setItem("pawnly-piece-theme", pieceTheme);
-  }
-}
-
-function applyOnlinePosition(data) {
-  if (data?.type !== "position" || !data.fen) return;
-  try {
-    chess.load(data.fen);
-    selectedSquare = null;
-    pendingPromotion = null;
-    renderBoard();
-  } catch (error) {
-    console.error(error);
   }
 }
 
@@ -1724,7 +1452,10 @@ function showToast(message) {
 }
 
 const newGameModal = document.getElementById("new-game-modal");
-document.getElementById("new-game").addEventListener("click", () => newGameModal.classList.remove("hidden"));
+document.getElementById("new-game").addEventListener("click", () => {
+  if (!requireCloudAccount()) return;
+  newGameModal.classList.remove("hidden");
+});
 document.getElementById("modal-close").addEventListener("click", () => newGameModal.classList.add("hidden"));
 newGameModal.addEventListener("click", event => {
   if (event.target === newGameModal) newGameModal.classList.add("hidden");
@@ -1749,6 +1480,7 @@ document.querySelectorAll(".difficulty-options button").forEach(button => button
 }));
 
 document.getElementById("start-game").addEventListener("click", () => {
+  if (!requireCloudAccount()) return;
   newGameModal.classList.add("hidden");
   if (opponent === "online") {
     openFriends();
@@ -1767,9 +1499,6 @@ document.getElementById("undo-button").addEventListener("click", () => {
   gameConcluded = false;
   resultRecorded = false;
   renderBoard();
-  if (opponent === "online" && peerConnection?.open) {
-    peerConnection.send({ type: "position", fen: chess.fen() });
-  }
 });
 
 document.getElementById("flip-button").addEventListener("click", () => {
@@ -1786,7 +1515,7 @@ document.getElementById("resign-button").addEventListener("click", () => {
   clearTimeout(botTimer);
   gameConcluded = true;
   status.textContent = `${opponent === "bot" ? "Chess Bot" : "Friend"} wins — resignation`;
-  recordGameResult("loss");
+  recordGameResult("loss", "resignation");
   if (cloudUser && currentCloudMatch?.status === "playing") {
     const winner = onlineSide === "w" ? "b" : "w";
     finishCloudMatch(winner, "resignation").catch(error =>
@@ -1870,7 +1599,9 @@ document.getElementById("apply-settings").addEventListener("click", () => {
 document.querySelectorAll(".nav-item[data-view]").forEach(item => item.addEventListener("click", () => {
   document.querySelectorAll(".nav-item[data-view]").forEach(nav => nav.classList.remove("active"));
   item.classList.add("active");
-  if (item.dataset.view === "puzzles") openPuzzles();
+  if (item.dataset.view === "puzzles") {
+    if (requireCloudAccount()) openPuzzles();
+  }
   else if (item.dataset.view === "friends") openFriends();
   else if (item.dataset.view !== "play") showToast(`${item.textContent.trim()} is ready for the next update`);
 }));
@@ -1878,7 +1609,14 @@ document.querySelectorAll(".nav-item[data-view]").forEach(item => item.addEventL
 const profileModal = document.getElementById("profile-modal");
 document.getElementById("profile-button").addEventListener("click", () => profileModal.classList.remove("hidden"));
 document.getElementById("top-profile-button").addEventListener("click", () => profileModal.classList.remove("hidden"));
-document.getElementById("profile-modal-close").addEventListener("click", () => profileModal.classList.add("hidden"));
+document.getElementById("profile-modal-close").addEventListener("click", () => {
+  if (cloudReady) profileModal.classList.add("hidden");
+});
+document.getElementById("open-account-friends").addEventListener("click", () => {
+  if (!requireCloudAccount()) return;
+  profileModal.classList.add("hidden");
+  openFriends();
+});
 document.getElementById("cloud-auth-form").addEventListener("submit", event => {
   signInToCloud(event).catch(error => reportCloudError("Could not log in", error));
 });
@@ -1889,7 +1627,7 @@ document.getElementById("cloud-sign-out").addEventListener("click", () => {
   signOutFromCloud().catch(error => reportCloudError("Could not log out", error));
 });
 profileModal.addEventListener("click", event => {
-  if (event.target === profileModal) profileModal.classList.add("hidden");
+  if (event.target === profileModal && cloudReady) profileModal.classList.add("hidden");
 });
 
 const friendsModal = document.getElementById("friends-modal");
@@ -1918,73 +1656,39 @@ document.getElementById("friend-search-form").addEventListener("submit", async e
 });
 
 document.getElementById("decline-challenge").addEventListener("click", () => {
-  if (incomingCloudMatch) {
-    const declined = incomingCloudMatch;
-    incomingCloudMatch = null;
-    document.getElementById("challenge-modal").classList.add("hidden");
-    supabase.from("matches").update({ status: "declined" }).eq("id", declined.id)
-      .then(({ error }) => {
-        if (error) reportCloudError("Could not decline challenge", error);
-      })
-      .catch(error => reportCloudError("Could not decline challenge", error));
-    return;
-  }
-  presenceChannel?.postMessage({
-    type: "challenge-declined",
-    fromName: getActiveAccount().name
-  });
-  if (challengePeerConnection?.open) {
-    challengePeerConnection.send({
-      type: "challenge-declined",
-      fromName: getActiveAccount().name
-    });
-  }
-  incomingChallenge = null;
+  if (!incomingCloudMatch) return;
+  const declined = incomingCloudMatch;
+  incomingCloudMatch = null;
   document.getElementById("challenge-modal").classList.add("hidden");
+  supabase.from("matches").update({ status: "declined" }).eq("id", declined.id)
+    .then(({ error }) => {
+      if (error) reportCloudError("Could not decline challenge", error);
+    })
+    .catch(error => reportCloudError("Could not decline challenge", error));
 });
 
 document.getElementById("accept-challenge").addEventListener("click", () => {
-  if (incomingCloudMatch) {
-    const challenge = incomingCloudMatch;
-    supabase.from("matches")
-      .update({ status: "playing", updated_at: new Date().toISOString() })
-      .eq("id", challenge.id)
-      .select("*")
-      .single()
-      .then(({ data: match, error }) => {
-        if (error) {
-          reportCloudError("Could not accept challenge", error);
-          return;
-        }
-        incomingCloudMatch = null;
-        document.getElementById("challenge-modal").classList.add("hidden");
-        startCloudOnlineMatch(
-          match,
-          "b",
-          challenge.challenger?.display_name || challenge.challenger?.username || "Friend"
-        );
-      })
-      .catch(error => reportCloudError("Could not accept challenge", error));
-    return;
-  }
-  if (!incomingChallenge) return;
-  presenceChannel?.postMessage({
-    type: "challenge-accepted",
-    roomId: incomingChallenge.roomId,
-    time: incomingChallenge.time,
-    fromName: getActiveAccount().name
-  });
-  if (challengePeerConnection?.open) {
-    challengePeerConnection.send({
-      type: "challenge-accepted",
-      roomId: incomingChallenge.roomId,
-      time: incomingChallenge.time,
-      fromName: getActiveAccount().name
-    });
-  }
-  const accepted = incomingChallenge;
-  incomingChallenge = null;
-  startAcceptedChallenge(accepted, true);
+  if (!incomingCloudMatch) return;
+  const challenge = incomingCloudMatch;
+  supabase.from("matches")
+    .update({ status: "playing", updated_at: new Date().toISOString() })
+    .eq("id", challenge.id)
+    .select("*")
+    .single()
+    .then(({ data: match, error }) => {
+      if (error) {
+        reportCloudError("Could not accept challenge", error);
+        return;
+      }
+      incomingCloudMatch = null;
+      document.getElementById("challenge-modal").classList.add("hidden");
+      startCloudOnlineMatch(
+        match,
+        "b",
+        challenge.challenger?.display_name || challenge.challenger?.username || "Friend"
+      );
+    })
+    .catch(error => reportCloudError("Could not accept challenge", error));
 });
 
 const puzzleModal = document.getElementById("puzzle-modal");
@@ -2018,6 +1722,7 @@ function renderPuzzleCards() {
 function startPuzzle(index) {
   activePuzzle = puzzles[index];
   puzzleActive = true;
+  gameStarted = true;
   gameConcluded = false;
   puzzleStatus = `${activePuzzle.title} — find the best move`;
   chess.load(activePuzzle.fen);
@@ -2033,6 +1738,7 @@ function startPuzzle(index) {
 document.getElementById("puzzle-modal-close").addEventListener("click", () => {
   puzzleModal.classList.add("hidden");
   puzzleActive = false;
+  gameStarted = false;
   activePuzzle = null;
   gameConcluded = false;
   puzzleStatus = "";
@@ -2043,6 +1749,7 @@ puzzleModal.addEventListener("click", event => {
   if (event.target === puzzleModal) {
     puzzleModal.classList.add("hidden");
     puzzleActive = false;
+    gameStarted = false;
     activePuzzle = null;
     gameConcluded = false;
     puzzleStatus = "";
@@ -2073,20 +1780,6 @@ document.getElementById("puzzle-reset").addEventListener("click", () => {
   renderBoard();
 });
 
-document.getElementById("create-account-form").addEventListener("submit", event => {
-  event.preventDefault();
-  const input = document.getElementById("account-name");
-  const name = input.value.trim();
-  if (!name) return;
-  const id = `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}-${Date.now().toString(36)}`;
-  const account = { id, name, wins: 0, losses: 0, draws: 0, rating: 1200 };
-  accounts.push(account);
-  localStorage.setItem("pawnly-accounts", JSON.stringify(accounts));
-  input.value = "";
-  selectAccount(id);
-  showToast(`${name}'s account created`);
-});
-
 applyVisualSettings();
 document.querySelectorAll("#board-themes .theme-option").forEach(button => {
   button.classList.toggle("selected", button.dataset.theme === boardTheme);
@@ -2095,17 +1788,6 @@ document.querySelectorAll("#piece-themes .piece-option").forEach(button => {
   button.classList.toggle("selected", button.dataset.pieces === pieceTheme);
 });
 renderActiveAccount();
-
-if (roomId) {
-  opponent = "online";
-  onlineSide = "b";
-  gameStarted = true;
-  clocks = { w: timeControl, b: timeControl };
-  startClock();
-  setupOnlineGuest();
-  renderBoard();
-} else {
-  resetGame();
-}
+renderBoard();
 
 initializeCloudAuth().catch(error => reportCloudError("Could not connect to Supabase", error));
