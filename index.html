@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pawnly - Play Chess</title>
+  <link rel="stylesheet" href="style.css?v=cloud-multiplayer-5">
+</head>
+<body>
+  <aside class="sidebar">
+    <button class="brand" aria-label="Pawnly home">
+      <span class="brand-mark">♞</span>
+      <span>pawnly</span>
+    </button>
+
+    <nav class="nav" aria-label="Main navigation">
+      <button class="nav-item active" data-view="play">
+        <span class="nav-icon">♟</span><span>Play</span>
+      </button>
+      <button class="nav-item" data-view="puzzles">
+        <span class="nav-icon">♞</span><span>Puzzles</span>
+      </button>
+      <button class="nav-item" data-view="friends">
+        <span class="nav-icon">♙</span><span>Friends</span>
+      </button>
+      <button class="nav-item" data-view="learn">
+        <span class="nav-icon">▶</span><span>Learn</span>
+      </button>
+      <button class="nav-item" data-view="watch">
+        <span class="nav-icon">◎</span><span>Watch</span>
+      </button>
+    </nav>
+
+    <button class="nav-item profile" id="profile-button">
+      <span class="nav-icon avatar-mini">S</span><span>Sergio</span>
+    </button>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div class="game-mode">
+        <span class="mode-dot"></span>
+        <div>
+          <strong id="mode-title">Quick Play</strong>
+          <small id="mode-subtitle">10 min · Casual</small>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button class="top-profile" id="top-profile-button" title="Sergio's profile" aria-label="Open Sergio's profile">
+          <span>S</span>
+          <strong>Sergio</strong>
+        </button>
+        <button class="icon-button" id="sound-button" title="Toggle sound" aria-label="Toggle sound">♪</button>
+        <button class="icon-button" id="settings-button" title="Settings" aria-label="Settings">⚙</button>
+      </div>
+    </header>
+
+    <div class="game-layout">
+      <section class="board-column">
+        <div class="player-row player-top">
+          <div class="player-avatar bot-avatar">♞</div>
+          <div class="player-info">
+            <strong id="top-name">Chess Bot</strong>
+            <small id="top-rating">1200</small>
+          </div>
+          <div class="captured-pieces" id="black-captured" aria-label="Black captured pieces"></div>
+          <div class="clock" id="top-clock">10:00</div>
+        </div>
+
+        <div class="board-shell">
+          <div id="board" class="board" aria-label="Interactive chessboard"></div>
+        </div>
+
+        <div class="player-row player-bottom">
+          <div class="player-avatar human-avatar">A</div>
+          <div class="player-info">
+            <strong id="bottom-name">Sergio</strong>
+            <small>1200 · 0/0 wins</small>
+          </div>
+          <div class="captured-pieces" id="white-captured" aria-label="White captured pieces"></div>
+          <div class="clock active" id="bottom-clock">10:00</div>
+        </div>
+      </section>
+
+      <aside class="game-panel">
+        <div class="panel-tabs">
+          <button class="panel-tab active" data-panel="moves">Moves</button>
+          <button class="panel-tab" data-panel="chat">Chat</button>
+        </div>
+
+        <div class="panel-content" id="moves-panel">
+          <div id="status" class="status">White to move</div>
+          <div id="move-list" class="move-list">
+            <div class="move-placeholder">The game has started</div>
+          </div>
+        </div>
+
+        <div class="panel-content hidden" id="chat-panel">
+          <div class="chat-messages" id="chat-messages">
+            <div class="chat-line"><strong>Pawnly</strong><span>Good luck, have fun!</span></div>
+          </div>
+          <form class="chat-form" id="chat-form">
+            <input id="chat-input" maxlength="100" placeholder="Write a message..." aria-label="Chat message">
+            <button type="submit">Send</button>
+          </form>
+        </div>
+
+        <div class="game-actions">
+          <button class="primary-action" id="new-game">New game</button>
+          <div class="secondary-actions">
+                <button id="undo-button" title="Take back move">↶ <span>Undo</span></button>
+                <button id="flip-button" title="Flip board">⇅ <span>Flip</span></button>
+                <button id="resign-button" title="Resign">⚑ <span>Resign</span></button>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <div class="modal-backdrop hidden" id="new-game-modal">
+    <div class="modal">
+      <button class="modal-close" id="modal-close" aria-label="Close">×</button>
+      <h2>Play a game</h2>
+      <p>Choose your opponent and time.</p>
+      <div class="choice-grid">
+        <button class="choice-card selected" data-opponent="bot">
+          <span class="choice-icon">♞</span>
+          <strong>Chess Bot</strong>
+          <small>1200 rating</small>
+        </button>
+        <button class="choice-card" data-opponent="friend">
+          <span class="choice-icon">♟</span>
+          <strong>Local Friend</strong>
+          <small>Pass the board</small>
+        </button>
+        <button class="choice-card" data-opponent="online">
+          <span class="choice-icon">⌁</span>
+          <strong>Online Friend</strong>
+          <small>Find friend and invite</small>
+        </button>
+      </div>
+      <div class="time-options" id="time-options">
+        <button data-time="60">1 min</button>
+        <button data-time="180">3 min</button>
+        <button class="selected" data-time="600">10 min</button>
+        <button data-time="0">Unlimited</button>
+      </div>
+      <div class="difficulty-label">Chess Bot difficulty</div>
+      <div class="difficulty-options" id="difficulty-options">
+        <button data-difficulty="easy">Easy</button>
+        <button class="selected" data-difficulty="medium">Medium</button>
+        <button data-difficulty="hard">Hard</button>
+      </div>
+      <button class="start-button" id="start-game">Start game</button>
+    </div>
+  </div>
+
+  <div class="modal-backdrop hidden" id="promotion-modal">
+    <div class="promotion-modal">
+      <h2>Promote pawn</h2>
+      <div id="promotion-options" class="promotion-options"></div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop hidden" id="profile-modal">
+    <div class="profile-modal">
+      <button class="modal-close" id="profile-modal-close" aria-label="Close">×</button>
+      <div class="profile-header">
+        <div class="profile-avatar" id="profile-avatar">S</div>
+        <div>
+          <span class="profile-status">● Online</span>
+          <h2 id="profile-name">Sergio</h2>
+          <p id="profile-username">@sergio · Member since 2026</p>
+        </div>
+      </div>
+      <div class="profile-stats">
+        <div><strong id="profile-rating">1200</strong><span>Rapid</span></div>
+        <div><strong id="profile-wins">0</strong><span>Wins</span></div>
+        <div><strong id="profile-losses">0</strong><span>Losses</span></div>
+        <div><strong id="profile-draws">0</strong><span>Draws</span></div>
+        <div><strong id="profile-win-rate">0%</strong><span>Win rate</span></div>
+      </div>
+      <section class="cloud-account-section">
+        <h3>Play across devices</h3>
+        <p id="cloud-auth-status">Sign in or create an online account to play friends across devices.</p>
+        <form id="cloud-auth-form" class="cloud-auth-form">
+          <label>Email<input id="cloud-email" type="email" autocomplete="email" required></label>
+          <label>Username<input id="cloud-username" maxlength="20" autocomplete="username" pattern="[A-Za-z0-9_]{3,20}"></label>
+          <label>Password<input id="cloud-password" type="password" minlength="8" autocomplete="current-password" required></label>
+          <div class="cloud-auth-actions">
+            <button type="submit" id="cloud-sign-in">Log in</button>
+            <button type="button" id="cloud-sign-up">Create account</button>
+          </div>
+        </form>
+        <button type="button" id="cloud-sign-out" class="cloud-sign-out hidden">Log out</button>
+      </section>
+      <div class="account-section" id="local-account-section">
+        <h3>Choose account</h3>
+        <div id="account-list" class="account-list"></div>
+        <form id="create-account-form" class="create-account-form">
+          <input id="account-name" maxlength="20" placeholder="New player name" aria-label="New player name" required>
+          <button type="submit">Create</button>
+        </form>
+      </div>
+      <div class="profile-section">
+        <h3>Recent games</h3>
+        <p class="move-placeholder">No rated games yet</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop hidden" id="settings-modal">
+    <div class="settings-modal">
+      <button class="modal-close" id="settings-modal-close" aria-label="Close">×</button>
+      <h2>Game settings</h2>
+      <p>Change the board and pieces.</p>
+
+      <h3>Board colors</h3>
+      <div class="theme-options" id="board-themes">
+        <button class="theme-option selected" data-theme="classic"><span class="theme-preview classic"></span><strong>Classic</strong></button>
+        <button class="theme-option" data-theme="blue"><span class="theme-preview blue"></span><strong>Ocean</strong></button>
+        <button class="theme-option" data-theme="green"><span class="theme-preview green"></span><strong>Forest</strong></button>
+        <button class="theme-option" data-theme="purple"><span class="theme-preview purple"></span><strong>Royal</strong></button>
+      </div>
+
+      <h3>Piece colors</h3>
+      <div class="piece-options" id="piece-themes">
+        <button class="piece-option selected" data-pieces="classic"><span>♔ ♚</span><strong>Classic</strong></button>
+        <button class="piece-option" data-pieces="gold"><span>♔ ♚</span><strong>Gold</strong></button>
+        <button class="piece-option" data-pieces="silver"><span>♔ ♚</span><strong>Silver</strong></button>
+      </div>
+      <button class="start-button" id="apply-settings">Apply</button>
+    </div>
+  </div>
+
+  <div class="modal-backdrop hidden" id="puzzle-modal">
+    <div class="puzzle-modal">
+      <button class="modal-close" id="puzzle-modal-close" aria-label="Close">×</button>
+      <div class="puzzle-heading">
+        <div>
+          <span class="puzzle-kicker">DAILY TRAINING</span>
+          <h2>Puzzles</h2>
+        </div>
+        <div class="puzzle-score"><strong id="puzzle-score">0</strong><span>solved</span></div>
+      </div>
+      <div id="puzzle-board-status" class="puzzle-board-status">Choose a puzzle</div>
+      <div id="puzzle-options" class="puzzle-options"></div>
+      <div class="puzzle-actions">
+        <button id="puzzle-hint">Hint</button>
+        <button id="puzzle-reset">Reset position</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop hidden" id="friends-modal">
+      <div class="friends-modal">
+        <button class="modal-close" id="friends-modal-close" aria-label="Close">×</button>
+        <div class="friends-heading">
+          <div>
+            <span class="puzzle-kicker">SOCIAL</span>
+            <h2>Friends</h2>
+          </div>
+          <span class="online-label">● Online</span>
+        </div>
+        <form class="friend-search" id="friend-search-form">
+          <input id="friend-search" maxlength="30" placeholder="Find player by username" aria-label="Find friend">
+          <button type="submit">Find</button>
+        </form>
+        <div id="friend-search-results" class="friend-search-results"></div>
+        <h3 class="friends-title">Friend requests</h3>
+        <div id="friend-requests" class="friends-list"></div>
+        <h3 class="friends-title">Your friends</h3>
+        <div id="friends-list" class="friends-list"></div>
+      </div>
+  </div>
+
+  <div class="modal-backdrop hidden" id="challenge-modal">
+      <div class="challenge-modal">
+        <span class="challenge-icon">♞</span>
+        <span class="challenge-kicker">CHESS CHALLENGE</span>
+        <h2 id="challenge-title">Incoming challenge</h2>
+        <p id="challenge-details">A friend wants to play.</p>
+        <div class="challenge-actions">
+          <button id="decline-challenge" class="challenge-decline">Decline</button>
+          <button id="accept-challenge" class="challenge-accept">Play</button>
+  </div>
+      </div>
+    </div>
+
+  <div class="toast hidden" id="toast"></div>
+  <script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
+  <script type="module" src="script.js?v=cloud-multiplayer-5"></script>
+</body>
+</html>
