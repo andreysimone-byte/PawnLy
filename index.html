@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Pawnly - Play Chess</title>
-  <link rel="stylesheet" href="style.css?v=private-account-1">
+  <link rel="stylesheet" href="style.css?v=account-access-2">
 </head>
 <body>
   <aside class="sidebar">
@@ -182,16 +182,17 @@
       </div>
       <section class="cloud-account-section">
         <h3>Private account</h3>
-        <p id="cloud-auth-status">Sign in or create an account. Your profile and game history are private to you.</p>
+        <p id="cloud-auth-status" role="status" aria-live="polite">Sign in or create an account. Your profile and game history are private to you.</p>
         <form id="cloud-auth-form" class="cloud-auth-form">
           <label>Email<input id="cloud-email" type="email" autocomplete="email" required></label>
-          <label>Username<input id="cloud-username" maxlength="20" autocomplete="username" pattern="[A-Za-z0-9_]{3,20}"></label>
+          <label>Username (new accounts)<input id="cloud-username" maxlength="20" autocomplete="username"></label>
           <label>Password<input id="cloud-password" type="password" minlength="8" autocomplete="current-password" required></label>
           <div class="cloud-auth-actions">
             <button type="submit" id="cloud-sign-in">Log in</button>
             <button type="button" id="cloud-sign-up">Create account</button>
           </div>
         </form>
+        <button type="button" id="cloud-resend-confirmation" class="cloud-resend-confirmation hidden">Resend confirmation email</button>
         <button type="button" id="cloud-sign-out" class="cloud-sign-out hidden">Log out</button>
       </section>
       <section class="account-section">
@@ -287,6 +288,6 @@
     </div>
 
   <div class="toast hidden" id="toast"></div>
-  <script type="module" src="script.js?v=private-account-1"></script>
+  <script type="module" src="script.js?v=account-access-2"></script>
 </body>
 </html>

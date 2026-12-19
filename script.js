@@ -37,6 +37,7 @@ let cloudUser = null;
 let cloudAccount = null;
 let cloudReady = false;
 let cloudLoadingUserId = null;
+let cloudLoadingPromise = null;
 let cloudPresenceTimer = null;
 let challengeChannel = null;
 let matchChannel = null;
@@ -44,6 +45,8 @@ let currentSubscribedMatchId = null;
 let currentCloudMatch = null;
 let incomingCloudMatch = null;
 let friendsRefreshTimer = null;
+let cloudAuthMessage = "Sign in or create an account. Your profile and game history are private to you.";
+let cloudNeedsConfirmation = false;
 const renderedChatIds = new Set();
 let puzzleActive = false;
 let activePuzzle = null;
@@ -599,14 +602,16 @@ function getInitials(name) {
 function renderAccounts() {
   const authForm = document.getElementById("cloud-auth-form");
   const signOutButton = document.getElementById("cloud-sign-out");
+  const resendConfirmationButton = document.getElementById("cloud-resend-confirmation");
   const authStatus = document.getElementById("cloud-auth-status");
   authForm.classList.toggle("hidden", Boolean(cloudReady));
   signOutButton.classList.toggle("hidden", !cloudUser);
+  resendConfirmationButton.classList.toggle("hidden", !cloudNeedsConfirmation || Boolean(cloudReady));
   authStatus.textContent = cloudUser
     ? cloudReady
       ? `Signed in as @${cloudAccount.username}. Your profile and history are private to this account.`
       : "Signed in, but online setup is incomplete. Run supabase-schema.sql in Supabase."
-    : "Sign in or create an account. Your profile and game history are private to you.";
+    : cloudAuthMessage;
 }
 
 function renderActiveAccount() {
@@ -709,9 +714,36 @@ function requireCloudAccount() {
   return false;
 }
 
+function setCloudAuthStatus(message, needsConfirmation = false) {
+  cloudAuthMessage = message;
+  cloudNeedsConfirmation = needsConfirmation;
+  document.getElementById("cloud-auth-status").textContent = message;
+  document.getElementById("cloud-resend-confirmation").classList.toggle(
+    "hidden",
+    !needsConfirmation || cloudReady
+  );
+}
+
+function setCloudAuthBusy(busy) {
+  const form = document.getElementById("cloud-auth-form");
+  form.setAttribute("aria-busy", String(busy));
+  form.querySelectorAll("button").forEach(button => {
+    button.disabled = busy;
+  });
+  document.getElementById("cloud-resend-confirmation").disabled = busy;
+}
+
+function getEmailRedirectUrl() {
+  return new URL(location.pathname, location.origin).href;
+}
+
+function isEmailUnconfirmed(error) {
+  return error.code === "email_not_confirmed" || /email not confirmed|confirm your email/i.test(error.message || "");
+}
+
 async function loadCloudAccount(user) {
   if (cloudUser?.id === user.id && cloudReady) return;
-  if (cloudLoadingUserId === user.id) return;
+  if (cloudLoadingUserId === user.id) return cloudLoadingPromise;
   cloudLoadingUserId = user.id;
   cloudUser = user;
   cloudReady = false;
@@ -725,36 +757,44 @@ async function loadCloudAccount(user) {
     rating: 1200
   };
   renderActiveAccount();
-  try {
-    const { data: profile, error } = await supabase
-      .from("profiles")
-      .select("id, username, display_name, wins, losses, draws, rating")
-      .eq("id", user.id)
-      .maybeSingle();
-    if (error) throw error;
-    if (!profile) throw new Error("Online profile missing. Run supabase-schema.sql in the Supabase SQL Editor.");
-    if (cloudUser?.id !== user.id) return;
+  const loadPromise = (async () => {
+    try {
+      const { data: profile, error } = await supabase
+        .from("profiles")
+        .select("id, username, display_name, wins, losses, draws, rating")
+        .eq("id", user.id)
+        .maybeSingle();
+      if (error) throw error;
+      if (!profile) throw new Error("Online profile missing. Run supabase-schema.sql in the Supabase SQL Editor.");
+      if (cloudUser?.id !== user.id) return;
 
-    cloudAccount = {
-      id: profile.id,
-      username: profile.username,
-      name: profile.display_name,
-      wins: profile.wins,
-      losses: profile.losses,
-      draws: profile.draws,
-      rating: profile.rating
-    };
-    cloudReady = true;
-    renderActiveAccount();
-    document.getElementById("cloud-password").value = "";
-    document.getElementById("profile-modal").classList.add("hidden");
-    setupCloudPresence();
-    subscribeToIncomingMatches();
-    loadAccountHistory().catch(error => reportCloudError("Could not load account history", error));
-    resumeCloudMatch().catch(error => reportCloudError("Could not resume online game", error));
-  } finally {
-    if (cloudLoadingUserId === user.id) cloudLoadingUserId = null;
-  }
+      cloudAccount = {
+        id: profile.id,
+        username: profile.username,
+        name: profile.display_name,
+        wins: profile.wins,
+        losses: profile.losses,
+        draws: profile.draws,
+        rating: profile.rating
+      };
+      cloudReady = true;
+      cloudNeedsConfirmation = false;
+      renderActiveAccount();
+      document.getElementById("cloud-password").value = "";
+      document.getElementById("profile-modal").classList.add("hidden");
+      setupCloudPresence();
+      subscribeToIncomingMatches();
+      loadAccountHistory().catch(error => reportCloudError("Could not load account history", error));
+      resumeCloudMatch().catch(error => reportCloudError("Could not resume online game", error));
+    } finally {
+      if (cloudLoadingUserId === user.id) {
+        cloudLoadingUserId = null;
+        cloudLoadingPromise = null;
+      }
+    }
+  })();
+  cloudLoadingPromise = loadPromise;
+  return loadPromise;
 }
 
 function stopCloudSession() {
@@ -786,6 +826,9 @@ function stopCloudSession() {
   cloudAccount = null;
   cloudReady = false;
   cloudLoadingUserId = null;
+  cloudLoadingPromise = null;
+  cloudNeedsConfirmation = false;
+  cloudAuthMessage = "Sign in or create an account. Your profile and game history are private to you.";
   renderActiveAccount();
   renderAccountHistory([]);
   document.getElementById("profile-modal").classList.remove("hidden");
@@ -889,6 +932,7 @@ async function resumeCloudMatch() {
 
 async function initializeCloudAuth() {
   document.getElementById("profile-modal").classList.remove("hidden");
+  setCloudAuthStatus("Sign in or create an account. Your profile and game history are private to you.");
   supabase.auth.onAuthStateChange((_event, session) => {
     window.setTimeout(() => {
       if (session?.user) {
@@ -899,7 +943,10 @@ async function initializeCloudAuth() {
     }, 0);
   });
   const { data, error } = await supabase.auth.getSession();
-  if (error) throw error;
+  if (error) {
+    setCloudAuthStatus(`Could not check your sign-in: ${error.message}`);
+    throw error;
+  }
   if (data.session?.user) await loadCloudAccount(data.session.user);
 }
 
@@ -907,34 +954,106 @@ async function signInToCloud(event) {
   event.preventDefault();
   const email = document.getElementById("cloud-email").value.trim();
   const password = document.getElementById("cloud-password").value;
-  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-  if (error) reportCloudError("Could not log in", error);
-  else if (data.user) await loadCloudAccount(data.user);
+  setCloudAuthBusy(true);
+  setCloudAuthStatus("Signing in...");
+  try {
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) {
+      if (isEmailUnconfirmed(error)) {
+        setCloudAuthStatus("This account still needs email confirmation. Check your inbox or resend the confirmation email below.", true);
+        showToast("Confirm your email before logging in");
+      } else {
+        setCloudAuthStatus(`Could not sign in: ${error.message}`);
+        reportCloudError("Could not log in", error);
+      }
+      return;
+    }
+    if (data.user) {
+      await loadCloudAccount(data.user);
+    } else {
+      setCloudAuthStatus("Sign-in did not return an account. Check your details and try again.");
+    }
+  } catch (error) {
+    setCloudAuthStatus(`Could not sign in: ${error.message || "Connection failed"}`);
+    throw error;
+  } finally {
+    setCloudAuthBusy(false);
+  }
 }
 
 async function signUpToCloud() {
-  if (!document.getElementById("cloud-auth-form").reportValidity()) return;
+  const form = document.getElementById("cloud-auth-form");
+  if (!form.reportValidity()) return;
   const email = document.getElementById("cloud-email").value.trim();
   const password = document.getElementById("cloud-password").value;
   const username = document.getElementById("cloud-username").value.trim().toLowerCase();
   if (!/^[a-z0-9_]{3,20}$/.test(username)) {
+    setCloudAuthStatus("Choose a username with 3–20 letters, numbers, or underscores.");
     showToast("Username must be 3–20 letters, numbers, or underscores");
     return;
   }
   if (password.length < 8) {
+    setCloudAuthStatus("Use a password with at least 8 characters.");
     showToast("Password must contain at least 8 characters");
     return;
   }
-  const { data, error } = await supabase.auth.signUp({
-    email,
-    password,
-    options: { data: { username, display_name: username } }
-  });
-  if (error) {
-    reportCloudError("Could not create account", error);
-  } else if (!data.session) {
-    showToast("Check your email to confirm the new account");
-  } else if (data.user) await loadCloudAccount(data.user);
+  setCloudAuthBusy(true);
+  setCloudAuthStatus("Creating your private account...");
+  try {
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: {
+        data: { username, display_name: username },
+        emailRedirectTo: getEmailRedirectUrl()
+      }
+    });
+    if (error) {
+      setCloudAuthStatus(`Could not create account: ${error.message}`);
+      reportCloudError("Could not create account", error);
+    } else if (!data.session) {
+      setCloudAuthStatus(
+        "Account created. Confirm your email using the link we sent, then return here to log in. Check spam if it is missing.",
+        true
+      );
+      document.getElementById("cloud-password").value = "";
+      showToast("Check your email to confirm the new account");
+    } else if (data.user) {
+      await loadCloudAccount(data.user);
+    }
+  } catch (error) {
+    setCloudAuthStatus(`Could not create account: ${error.message || "Connection failed"}`);
+    throw error;
+  } finally {
+    setCloudAuthBusy(false);
+  }
+}
+
+async function resendConfirmationEmail() {
+  const emailInput = document.getElementById("cloud-email");
+  if (!emailInput.reportValidity()) return;
+  const button = document.getElementById("cloud-resend-confirmation");
+  button.disabled = true;
+  setCloudAuthStatus("Sending a new confirmation email...", true);
+  try {
+    const { error } = await supabase.auth.resend({
+      type: "signup",
+      email: emailInput.value.trim(),
+      options: { emailRedirectTo: getEmailRedirectUrl() }
+    });
+    if (error) {
+      setCloudAuthStatus(`Could not resend confirmation: ${error.message}`, true);
+      reportCloudError("Could not resend confirmation", error);
+      return;
+    }
+    setCloudAuthStatus("Confirmation email sent. Open its link to finish creating your account.", true);
+    showToast("Confirmation email sent");
+  } catch (error) {
+    setCloudAuthStatus(`Could not resend confirmation: ${error.message || "Connection failed"}`, true);
+    throw error;
+  } finally {
+    button.disabled = false;
+  }
 }
 
 async function signOutFromCloud() {
@@ -1622,6 +1741,9 @@ document.getElementById("cloud-auth-form").addEventListener("submit", event => {
 });
 document.getElementById("cloud-sign-up").addEventListener("click", () => {
   signUpToCloud().catch(error => reportCloudError("Could not create account", error));
+});
+document.getElementById("cloud-resend-confirmation").addEventListener("click", () => {
+  resendConfirmationEmail().catch(error => reportCloudError("Could not resend confirmation", error));
 });
 document.getElementById("cloud-sign-out").addEventListener("click", () => {
   signOutFromCloud().catch(error => reportCloudError("Could not log out", error));
