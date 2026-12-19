@@ -12,7 +12,7 @@ For a different Supabase project:
 4. On an existing project that already has the multiplayer schema, run `supabase-account-privacy-migration.sql` to restrict profile reads and enable private account history.
 5. `supabase-client.js` contains only the browser publishable key. Never put a `service_role` key in browser code.
 
-If Email confirmation is enabled, new accounts must confirm the message sent to their email before logging in. The confirmation link returns to the Pawnly site; the account form can resend the message.
+If Email confirmation is enabled, new accounts must confirm the message sent to their email before logging in. Confirmation links always return to `https://andreysimone-byte.github.io/PawnLy/`, including when the app is being tested locally. Add that exact URL to Supabase's redirect allow-list. The account form can resend the message for unconfirmed accounts.
 
 The profile displays wins, losses, draws, and rating. **Account history** records recent games in a separate owner-only table. Friends and friend requests are available from the account profile and the Friends navigation item.
 

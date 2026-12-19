@@ -734,7 +734,7 @@ function setCloudAuthBusy(busy) {
 }
 
 function getEmailRedirectUrl() {
-  return new URL(location.pathname, location.origin).href;
+  return "https://andreysimone-byte.github.io/PawnLy/";
 }
 
 function isEmailUnconfirmed(error) {
